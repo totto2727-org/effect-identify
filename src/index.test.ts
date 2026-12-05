@@ -84,17 +84,22 @@ describe('prefixed UUID generation', () => {
     expect(Schema.is(schema)(value)).toBe(true)
   })
 
-  test('make is reusable and each execution generates a new identifier', async () => {
+  test('reusing make consumes the next entropy draw from the same service', async () => {
     const factory = makePrefixedUUIDv4('job')
-    expect(Object.keys(factory)).toStrictEqual(['schema', 'make'])
+    expect(Object.keys(factory).toSorted()).toStrictEqual(['make', 'schema'])
     const { make, schema } = factory
-    const isPrefixedUUIDv4 = Schema.is(schema)
-    const program = make.pipe(Effect.provide(SecureRandom.layerWebCrypto))
-    const first = await Effect.runPromise(program)
-    const second = await Effect.runPromise(program)
-    expect(isPrefixedUUIDv4(first)).toBe(true)
-    expect(isPrefixedUUIDv4(second)).toBe(true)
-    expect(first).not.toBe(second)
+    const entropy = { draw: 0 }
+    const service = SecureRandom.make((size) => {
+      entropy.draw += 1
+      return new Uint8Array(size).fill(entropy.draw)
+    })
+    const program = make.pipe(Effect.provideService(SecureRandom.SecureRandom, service))
+    const values = [await Effect.runPromise(program), await Effect.runPromise(program)]
+    expect(values).toStrictEqual([
+      'job_01010101-0101-4101-8101-010101010101',
+      'job_02020202-0202-4202-8202-020202020202',
+    ])
+    expect(values.every(Schema.is(schema))).toBe(true)
   })
 
   test('the same make effect uses the randomness service supplied for each execution', async () => {
