@@ -1,11 +1,8 @@
-// oxlint-disable-next-line rules/no-node-imports -- Vite+ runs this configuration on Node.
-import { URL } from 'node:url'
-
 import { generateIgnorePatterns } from '@totto2727/gitignore-patterns'
 import preset from '@totto2727/oxlint/preset/library'
 import { defineConfig } from 'vite-plus'
 
-const ignorePatterns = await generateIgnorePatterns(new URL('.', import.meta.url))
+const ignorePatterns = await generateIgnorePatterns(new globalThis.URL('.', import.meta.url))
 
 // oxlint-disable-next-line import/no-default-export -- Vite+ loads its configuration from the default export.
 export default defineConfig({
