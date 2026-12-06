@@ -1,4 +1,3 @@
-// oxlint-disable rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
 import { Effect, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
 import { describe, expect, test } from 'vite-plus/test'
@@ -79,6 +78,7 @@ describe('prefixed UUID generation', () => {
 
   test('make generates valid prefixed UUIDv4 through an externally supplied real service', async () => {
     const { make, schema } = makePrefixedUUIDv4('user')
+    // oxlint-disable-next-line rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
     const value = await Effect.runPromise(make.pipe(Effect.provide(SecureRandom.layerWebCrypto)))
     expect(value).toMatch(/^user_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
     expect(Schema.is(schema)(value)).toBe(true)
@@ -90,7 +90,9 @@ describe('prefixed UUID generation', () => {
     const { make, schema } = factory
     const isPrefixedUUIDv4 = Schema.is(schema)
     const program = make.pipe(Effect.provide(SecureRandom.layerWebCrypto))
+    // oxlint-disable-next-line rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
     const first = await Effect.runPromise(program)
+    // oxlint-disable-next-line rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
     const second = await Effect.runPromise(program)
     expect(isPrefixedUUIDv4(first)).toBe(true)
     expect(isPrefixedUUIDv4(second)).toBe(true)
@@ -102,7 +104,9 @@ describe('prefixed UUID generation', () => {
     const isPrefixedUUIDv4 = Schema.is(schema)
     const firstService = SecureRandom.make((size) => new Uint8Array(size).fill(1))
     const secondService = SecureRandom.make((size) => new Uint8Array(size).fill(2))
+    // oxlint-disable-next-line rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
     const first = await Effect.runPromise(make.pipe(Effect.provideService(SecureRandom.SecureRandom, firstService)))
+    // oxlint-disable-next-line rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
     const second = await Effect.runPromise(make.pipe(Effect.provideService(SecureRandom.SecureRandom, secondService)))
     expect(first).toBe('injected_01010101-0101-4101-8101-010101010101')
     expect(second).toBe('injected_02020202-0202-4202-8202-020202020202')
