@@ -1,7 +1,6 @@
-// oxlint-disable rules/no-effect-runtime-run -- Each test is an independent consumer runtime boundary.
+import { describe, expect, it, test } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { SecureRandom } from 'effect/crypto'
-import { describe, expect, test } from 'vite-plus/test'
 
 import { makePrefixedUUIDv4, UserDefinedId, UUIDv4 } from './identifiers.ts'
 import * as Identify from './identifiers.ts'
@@ -72,46 +71,59 @@ describe('unprefixed and prefixed UUID validation', () => {
   })
 })
 
+it.layer(SecureRandom.layerWebCrypto)('prefixed UUID generation with Web Crypto', (withCrypto) => {
+  withCrypto.effect(
+    'make generates valid prefixed UUIDv4 through an externally supplied real service',
+    ({ expect: check }) =>
+      Effect.gen(function* () {
+        const { make, schema } = makePrefixedUUIDv4('user')
+        const value = yield* make
+        check(value).toMatch(/^user_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
+        check(Schema.is(schema)(value)).toBe(true)
+      }),
+  )
+})
+
 describe('prefixed UUID generation', () => {
   test.each(['', oversizedIdentifier, ' a', 'a/b', '日本語'])('rejects invalid prefix synchronously %j', (prefix) => {
     expect(() => makePrefixedUUIDv4(prefix)).toThrow(Schema.SchemaError)
   })
 
-  test('make generates valid prefixed UUIDv4 through an externally supplied real service', async () => {
-    const { make, schema } = makePrefixedUUIDv4('user')
-    const value = await Effect.runPromise(make.pipe(Effect.provide(SecureRandom.layerWebCrypto)))
-    expect(value).toMatch(/^user_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u)
-    expect(Schema.is(schema)(value)).toBe(true)
-  })
+  it.effect(
+    'reusing make consumes the next entropy draw from the same service',
+    Effect.fnUntraced(function* () {
+      const factory = makePrefixedUUIDv4('job')
+      expect(Object.keys(factory).toSorted()).toStrictEqual(['make', 'schema'])
+      const { make, schema } = factory
+      const entropy = { draw: 0 }
+      const service = SecureRandom.make((size) => {
+        entropy.draw += 1
+        return new Uint8Array(size).fill(entropy.draw)
+      })
+      const program = Effect.provideService(make, SecureRandom.SecureRandom, service)
+      const values = [yield* program, yield* program]
+      expect(values).toStrictEqual([
+        'job_01010101-0101-4101-8101-010101010101',
+        'job_02020202-0202-4202-8202-020202020202',
+      ])
+      expect(values.every(Schema.is(schema))).toBe(true)
+      expect(entropy.draw).toBe(2)
+    }),
+  )
 
-  test('reusing make consumes the next entropy draw from the same service', async () => {
-    const factory = makePrefixedUUIDv4('job')
-    expect(Object.keys(factory).toSorted()).toStrictEqual(['make', 'schema'])
-    const { make, schema } = factory
-    const entropy = { draw: 0 }
-    const service = SecureRandom.make((size) => {
-      entropy.draw += 1
-      return new Uint8Array(size).fill(entropy.draw)
-    })
-    const program = make.pipe(Effect.provideService(SecureRandom.SecureRandom, service))
-    const values = [await Effect.runPromise(program), await Effect.runPromise(program)]
-    expect(values).toStrictEqual([
-      'job_01010101-0101-4101-8101-010101010101',
-      'job_02020202-0202-4202-8202-020202020202',
-    ])
-    expect(values.every(Schema.is(schema))).toBe(true)
-  })
-
-  test('the same make effect uses the randomness service supplied for each execution', async () => {
-    const { make, schema } = makePrefixedUUIDv4('injected')
-    const isPrefixedUUIDv4 = Schema.is(schema)
-    const firstService = SecureRandom.make((size) => new Uint8Array(size).fill(1))
-    const secondService = SecureRandom.make((size) => new Uint8Array(size).fill(2))
-    const first = await Effect.runPromise(make.pipe(Effect.provideService(SecureRandom.SecureRandom, firstService)))
-    const second = await Effect.runPromise(make.pipe(Effect.provideService(SecureRandom.SecureRandom, secondService)))
-    expect(first).toBe('injected_01010101-0101-4101-8101-010101010101')
-    expect(second).toBe('injected_02020202-0202-4202-8202-020202020202')
-    expect(isPrefixedUUIDv4(first)).toBe(true)
-    expect(isPrefixedUUIDv4(second)).toBe(true)
-  })
+  it.effect(
+    'the same make effect uses the randomness service supplied for each execution',
+    Effect.fnUntraced(function* () {
+      const { make, schema } = makePrefixedUUIDv4('injected')
+      const isPrefixedUUIDv4 = Schema.is(schema)
+      const firstService = SecureRandom.make((size) => new Uint8Array(size).fill(1))
+      const secondService = SecureRandom.make((size) => new Uint8Array(size).fill(2))
+      const first = yield* Effect.provideService(make, SecureRandom.SecureRandom, firstService)
+      const second = yield* Effect.provideService(make, SecureRandom.SecureRandom, secondService)
+      expect(first).toBe('injected_01010101-0101-4101-8101-010101010101')
+      expect(second).toBe('injected_02020202-0202-4202-8202-020202020202')
+      expect(isPrefixedUUIDv4(first)).toBe(true)
+      expect(isPrefixedUUIDv4(second)).toBe(true)
+    }),
+  )
 })
