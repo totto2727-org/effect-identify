@@ -36,6 +36,5 @@ export const makePrefixedUUIDv4 = (
     const uuid = yield* crypto.uuidV4()
     return yield* decode(`${fixedPrefix}${uuid}`).pipe(Effect.orDie)
   })
-  // oxlint-disable-next-line eslint/sort-keys -- Keep the returned object's existing property order.
   return { schema, make }
 }
